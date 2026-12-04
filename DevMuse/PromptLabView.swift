@@ -266,7 +266,7 @@ struct PromptDetailView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .background(MuseTheme.paper.ignoresSafeArea())
+        .background(MuseAuroraBackground())
         .navigationTitle("提示词")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
@@ -465,7 +465,7 @@ struct PromptEditorSheet: View {
             }
             .padding(20)
         }
-        .background(MuseTheme.paper.ignoresSafeArea())
+        .background(MuseAuroraBackground())
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -487,7 +487,7 @@ struct PromptEditorSheet: View {
                                 .strokeBorder(MuseTheme.hairline, lineWidth: 1)
                         )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressableButtonStyle(scale: 0.97))
 
                 Button {
                     save()
@@ -499,10 +499,17 @@ struct PromptEditorSheet: View {
                         .frame(maxWidth: .infinity)
                         .background(
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(MuseTheme.ink)
+                                .fill(
+                                    LinearGradient(
+                                        colors: [MuseTheme.rust, MuseTheme.rust.opacity(0.85)],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
                         )
+                        .shadow(color: MuseTheme.rust.opacity(0.28), radius: 10, x: 0, y: 5)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressableButtonStyle(scale: 0.97))
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 12)
