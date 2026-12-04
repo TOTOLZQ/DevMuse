@@ -12,6 +12,32 @@ private enum TerminalColor {
     static let error = Color(red: 0.902, green: 0.435, blue: 0.404)
 }
 
+struct ScanlineView: View {
+    @State private var offset: CGFloat = -1
+
+    var body: some View {
+        GeometryReader { proxy in
+            Rectangle()
+                .fill(
+                    LinearGradient(
+                        colors: [.clear, Color.white.opacity(0.035), .clear],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+                .frame(height: 90)
+                .offset(y: offset * (proxy.size.height + 90))
+                .onAppear {
+                    withAnimation(.linear(duration: 5.5).repeatForever(autoreverses: false)) {
+                        offset = 1
+                    }
+                }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 struct SandboxView: View {
     @ObservedObject var shell: SandboxShell
     @State private var input = ""
@@ -33,11 +59,11 @@ struct SandboxView: View {
             .padding(.top, 12)
             .padding(.bottom, 24)
         }
-        .background(MuseTheme.paper.ignoresSafeArea())
+        .background(MuseAuroraBackground())
         .scrollDismissesKeyboard(.interactively)
         .toolbar(.hidden, for: .navigationBar)
         .onAppear {
-            withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) {
+            withAnimation(MuseSpring.hero) {
                 appeared = true
             }
         }
@@ -81,6 +107,7 @@ struct SandboxView: View {
                 .padding(.top, 2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .museReveal(index: 0, appeared: appeared)
     }
 
     private var terminal: some View {
@@ -91,13 +118,17 @@ struct SandboxView: View {
         }
         .background(TerminalColor.background)
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(
+        .overlay {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
-        )
-        .shadow(color: Color.black.opacity(0.2), radius: 18, x: 0, y: 10)
-        .opacity(appeared ? 1 : 0)
-        .offset(y: appeared ? 0 : 14)
+        }
+        .overlay {
+            ScanlineView()
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+        .shadow(color: Color.black.opacity(0.28), radius: 24, x: 0, y: 14)
+        .shadow(color: TerminalColor.accent.opacity(0.10), radius: 30, x: 0, y: 18)
+        .museReveal(index: 1, appeared: appeared)
     }
 
     private var terminalBar: some View {
@@ -237,12 +268,13 @@ struct SandboxView: View {
                         } label: {
                             MuseChip(text: command, selected: false)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressableButtonStyle())
                     }
                 }
                 .padding(.vertical, 2)
             }
         }
+        .museReveal(index: 2, appeared: appeared)
     }
 
     private var footnote: some View {
@@ -253,6 +285,7 @@ struct SandboxView: View {
                 .font(MuseFont.sans(11))
         }
         .foregroundColor(MuseTheme.inkFaint)
+        .museReveal(index: 3, appeared: appeared)
     }
 
     private func submit() {

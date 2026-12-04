@@ -1,4 +1,43 @@
 import SwiftUI
+import UIKit
+
+struct CanvasParticle: Identifiable {
+    let id = UUID()
+    let x: CGFloat
+    let y: CGFloat
+    let dx: CGFloat
+    let dy: CGFloat
+    let color: Color
+    let size: CGFloat
+}
+
+struct ParticleField: View {
+    let particles: [CanvasParticle]
+    @State private var progress: CGFloat = 0
+
+    var body: some View {
+        ZStack {
+            ForEach(particles) { particle in
+                Circle()
+                    .fill(particle.color)
+                    .frame(width: particle.size, height: particle.size)
+                    .opacity(Double(1 - progress))
+                    .scaleEffect(1 - progress * 0.5)
+                    .position(
+                        x: particle.x + particle.dx * progress,
+                        y: particle.y + particle.dy * progress + 130 * progress * progress
+                    )
+            }
+        }
+        .onChange(of: particles.count) { count in
+            guard count > 0 else { return }
+            progress = 0
+            withAnimation(.easeOut(duration: 0.85)) {
+                progress = 1
+            }
+        }
+    }
+}
 
 struct CardEditorRoute: Identifiable {
     let id = UUID()
@@ -16,25 +55,32 @@ struct CanvasBoardView: View {
     @State private var dragTranslation: CGSize = .zero
     @State private var editorRoute: CardEditorRoute?
     @State private var appeared = false
+    @State private var particles: [CanvasParticle] = []
 
     private let cardWidth: CGFloat = 208
 
     var body: some View {
         GeometryReader { proxy in
             ZStack {
-                MuseTheme.paper
-                    .ignoresSafeArea()
+                MuseAuroraBackground()
 
                 DotGrid()
+                    .opacity(0.7)
 
                 Color.clear
                     .contentShape(Rectangle())
                     .gesture(panGesture)
                     .simultaneousGesture(zoomGesture(in: proxy.size))
+                    .onTapGesture(count: 2) {
+                        resetView()
+                    }
 
                 ForEach(store.cards) { card in
                     cardNode(card)
                 }
+
+                ParticleField(particles: particles)
+                    .allowsHitTesting(false)
 
                 if store.cards.isEmpty {
                     emptyState
@@ -147,12 +193,7 @@ struct CanvasBoardView: View {
                 .frame(width: 1, height: 16)
 
             Button {
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-                    zoom = 1
-                    pan = .zero
-                    anchorZoom = 1
-                    anchorPan = .zero
-                }
+                resetView()
             } label: {
                 Image(systemName: "arrow.counterclockwise")
                     .font(.system(size: 11, weight: .semibold))
@@ -162,15 +203,12 @@ struct CanvasBoardView: View {
         .foregroundColor(MuseTheme.inkSoft)
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(
-            Capsule()
-                .fill(MuseTheme.surface)
-        )
+        .background(.ultraThinMaterial, in: Capsule())
         .overlay(
             Capsule()
                 .strokeBorder(MuseTheme.hairline, lineWidth: 1)
         )
-        .shadow(color: MuseTheme.shadow, radius: 8, x: 0, y: 3)
+        .shadow(color: MuseTheme.shadow, radius: 12, x: 0, y: 5)
     }
 
     private func cardNode(_ card: NoteCard) -> some View {
@@ -187,14 +225,16 @@ struct CanvasBoardView: View {
                 y: isDragging ? dragTranslation.height : 0
             )
             .opacity(appeared ? 1 : 0)
-            .offset(y: appeared ? 0 : 14)
+            .offset(y: appeared ? 0 : 24)
+            .blur(radius: appeared ? 0 : 6)
             .animation(
-                MuseSpring.soft.delay(Double(index) * 0.04),
+                MuseSpring.hero.delay(Double(index) * 0.055),
                 value: appeared
             )
-            .animation(MuseSpring.snappy, value: isDragging)
+            .animation(MuseSpring.bouncy, value: isDragging)
             .gesture(cardGesture(card))
             .onTapGesture {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 editorRoute = CardEditorRoute(card: card, isNew: false)
             }
             .contextMenu {
@@ -204,7 +244,13 @@ struct CanvasBoardView: View {
                     Label("编辑", systemImage: "pencil")
                 }
                 Button(role: .destructive) {
-                    store.deleteCard(card.id)
+                    burst(at: CGPoint(
+                        x: CGFloat(card.x) * zoom + pan.width,
+                        y: CGFloat(card.y) * zoom + pan.height
+                    ), tint: card.kind.tint)
+                    withAnimation(MuseSpring.snappy) {
+                        store.deleteCard(card.id)
+                    }
                 } label: {
                     Label("删除", systemImage: "trash")
                 }
@@ -227,7 +273,7 @@ struct CanvasBoardView: View {
                     width: anchorPan.width + predicted.width,
                     height: anchorPan.height + predicted.height
                 )
-                withAnimation(.easeOut(duration: 0.45)) {
+                withAnimation(.spring(response: 0.55, dampingFraction: 0.86)) {
                     pan = target
                 }
                 anchorPan = target
@@ -255,6 +301,9 @@ struct CanvasBoardView: View {
     private func cardGesture(_ card: NoteCard) -> some Gesture {
         DragGesture(minimumDistance: 8)
             .onChanged { value in
+                if draggingID != card.id {
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                }
                 draggingID = card.id
                 dragTranslation = value.translation
             }
@@ -264,8 +313,11 @@ struct CanvasBoardView: View {
                     dx: Double(value.translation.width / zoom),
                     dy: Double(value.translation.height / zoom)
                 )
-                draggingID = nil
-                dragTranslation = .zero
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                withAnimation(MuseSpring.bouncy) {
+                    draggingID = nil
+                    dragTranslation = .zero
+                }
             }
     }
 
@@ -273,7 +325,8 @@ struct CanvasBoardView: View {
         let next = min(max(zoom * factor, 0.4), 2.2)
         let center = CGPoint(x: size.width / 2, y: size.height / 2)
         let ratio = next / zoom
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+        UISelectionFeedbackGenerator().selectionChanged()
+        withAnimation(MuseSpring.soft) {
             pan = CGSize(
                 width: center.x - (center.x - pan.width) * ratio,
                 height: center.y - (center.y - pan.height) * ratio
@@ -282,6 +335,39 @@ struct CanvasBoardView: View {
         }
         anchorZoom = next
         anchorPan = pan
+    }
+
+    private func resetView() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        withAnimation(MuseSpring.bouncy) {
+            zoom = 1
+            pan = .zero
+            anchorZoom = 1
+            anchorPan = .zero
+        }
+    }
+
+    private func burst(at point: CGPoint, tint: Color) {
+        UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
+        let colors: [Color] = [tint, MuseTheme.gold, MuseTheme.rust, MuseTheme.olive]
+        var newParticles: [CanvasParticle] = []
+        for index in 0..<16 {
+            let angle = Double(index) / 16 * Double.pi * 2 + Double.random(in: -0.2...0.2)
+            let speed = CGFloat.random(in: 40...110)
+            newParticles.append(CanvasParticle(
+                x: point.x,
+                y: point.y,
+                dx: cos(angle) * speed,
+                dy: sin(angle) * speed - 30,
+                color: colors[index % colors.count],
+                size: CGFloat.random(in: 4...8)
+            ))
+        }
+        particles.append(contentsOf: newParticles)
+        let ids = Set(newParticles.map { $0.id })
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
+            particles.removeAll { ids.contains($0.id) }
+        }
     }
 
     private func addCard(in size: CGSize) {
@@ -308,10 +394,15 @@ struct NoteCardView: View {
             HStack(spacing: 6) {
                 Image(systemName: card.kind.symbol)
                     .font(.system(size: 11, weight: .semibold))
+                    .scaleEffect(isDragging ? 1.2 : 1)
                 Text(card.kind.label)
                     .font(MuseFont.mono(9, .semibold))
                     .tracking(1.2)
                 Spacer(minLength: 0)
+                Circle()
+                    .fill(card.kind.tint)
+                    .frame(width: 6, height: 6)
+                    .opacity(isDragging ? 1 : 0.45)
             }
             .foregroundColor(card.kind.tint)
 
@@ -331,31 +422,50 @@ struct NoteCardView: View {
 
             HStack(spacing: 5) {
                 Rectangle()
-                    .fill(card.kind.tint.opacity(0.45))
-                    .frame(width: 16, height: 1)
+                    .fill(
+                        LinearGradient(
+                            colors: [card.kind.tint.opacity(0.7), card.kind.tint.opacity(0.05)],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+                    .frame(width: 28, height: 2)
                 Text(card.createdAt.formatted(date: .abbreviated, time: .omitted))
                     .font(MuseFont.mono(9))
                     .foregroundColor(MuseTheme.inkFaint)
+                Spacer(minLength: 0)
+                Image(systemName: "hand.draw")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundColor(MuseTheme.inkFaint.opacity(isDragging ? 0 : 0.7))
             }
         }
         .padding(16)
         .frame(width: width, alignment: .leading)
-        .background(
+        .background {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .fill(MuseTheme.surface)
-        )
+                .overlay {
+                    LinearGradient(
+                        colors: [card.kind.tint.opacity(isDragging ? 0.10 : 0.035), .clear],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }
+        }
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .strokeBorder(
-                    isDragging ? card.kind.tint.opacity(0.55) : MuseTheme.hairline,
-                    lineWidth: 1
+                    isDragging ? card.kind.tint.opacity(0.65) : MuseTheme.hairline,
+                    lineWidth: isDragging ? 1.5 : 1
                 )
         )
         .shadow(
-            color: MuseTheme.shadow,
-            radius: isDragging ? 16 : 9,
+            color: isDragging ? card.kind.tint.opacity(0.22) : MuseTheme.shadow,
+            radius: isDragging ? 22 : 9,
             x: 0,
-            y: isDragging ? 9 : 4
+            y: isDragging ? 12 : 4
         )
+        .rotationEffect(.degrees(isDragging ? -1.2 : 0))
     }
 }

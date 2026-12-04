@@ -16,6 +16,7 @@ struct PromptGroup: Identifiable {
 struct PromptLabView: View {
     @EnvironmentObject private var store: MuseStore
     @State private var editorRoute: PromptEditorRoute?
+    @State private var appeared = false
 
     private var groups: [PromptGroup] {
         Set(store.prompts.map { $0.category })
@@ -37,6 +38,7 @@ struct PromptLabView: View {
                     emptyState
                 } else {
                     ForEach(groups) { group in
+                        let groupIndex = groups.firstIndex(where: { $0.id == group.id }) ?? 0
                         VStack(alignment: .leading, spacing: 10) {
                             HStack(spacing: 6) {
                                 MuseSectionLabel(text: group.category)
@@ -45,12 +47,17 @@ struct PromptLabView: View {
                                     .frame(height: 1)
                             }
                             ForEach(group.prompts) { prompt in
+                                let promptIndex = group.prompts.firstIndex(where: { $0.id == prompt.id }) ?? 0
                                 NavigationLink {
                                     PromptDetailView(promptID: prompt.id)
                                 } label: {
                                     PromptCard(prompt: prompt)
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(PressableButtonStyle(scale: 0.975))
+                                .museReveal(
+                                    index: groupIndex * 2 + promptIndex + 1,
+                                    appeared: appeared
+                                )
                                 .contextMenu {
                                     Button {
                                         editorRoute = PromptEditorRoute(prompt: prompt, isNew: false)
@@ -77,8 +84,11 @@ struct PromptLabView: View {
             .padding(.top, 12)
             .padding(.bottom, 24)
         }
-        .background(MuseTheme.paper.ignoresSafeArea())
+        .background(MuseAuroraBackground())
         .toolbar(.hidden, for: .navigationBar)
+        .onAppear {
+            withAnimation(MuseSpring.hero) { appeared = true }
+        }
         .sheet(item: $editorRoute) { route in
             PromptEditorSheet(
                 prompt: route.prompt,
@@ -135,6 +145,7 @@ struct PromptLabView: View {
                 .padding(.top, 2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .museReveal(index: 0, appeared: appeared)
     }
 
     private var emptyState: some View {
@@ -154,6 +165,16 @@ struct PromptLabView: View {
 struct PromptCard: View {
     let prompt: PromptIdea
 
+    private var categoryColor: Color {
+        switch prompt.category {
+        case "审查": return MuseTheme.rust
+        case "重构": return MuseTheme.slate
+        case "写作": return MuseTheme.gold
+        case "发布": return MuseTheme.olive
+        default: return MuseTheme.olive
+        }
+    }
+
     private var preview: String {
         prompt.body
             .split(separator: "\n", omittingEmptySubsequences: true)
@@ -162,6 +183,20 @@ struct PromptCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(categoryColor)
+                    .frame(width: 5, height: 5)
+                Text(prompt.category)
+                    .font(MuseFont.mono(9, .semibold))
+                    .tracking(1.1)
+                    .foregroundColor(categoryColor)
+                Spacer()
+                Image(systemName: "text.quote")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(categoryColor.opacity(0.7))
+            }
+
             Text(prompt.title.isEmpty ? "未命名提示词" : prompt.title)
                 .font(MuseFont.serif(19, .semibold))
                 .foregroundColor(MuseTheme.ink)
@@ -175,16 +210,29 @@ struct PromptCard: View {
                 .lineLimit(3)
 
             HStack(spacing: 6) {
-                Image(systemName: "text.quote")
-                    .font(.system(size: 9, weight: .semibold))
-                Text(prompt.body.count.description + " 字")
+                Text("\(prompt.body.count) 字")
                     .font(MuseFont.mono(9, .medium))
                     .tracking(1)
+                Rectangle()
+                    .fill(MuseTheme.hairline)
+                    .frame(width: 24, height: 1)
+                Text("点击查看")
+                    .font(MuseFont.mono(9, .medium))
+                    .tracking(1)
+                Spacer()
+                Image(systemName: "arrow.up.right")
+                    .font(.system(size: 10, weight: .semibold))
             }
             .foregroundColor(MuseTheme.inkFaint)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .museCard(padding: 16)
+        .overlay(alignment: .topTrailing) {
+            RoundedRectangle(cornerRadius: 2)
+                .fill(categoryColor.opacity(0.55))
+                .frame(width: 26, height: 3)
+                .padding(16)
+        }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(prompt.title)，\(prompt.category) 提示词")

@@ -232,9 +232,18 @@ struct MusePrimaryButton: View {
             .foregroundColor(MuseTheme.paper)
             .padding(.horizontal, 18)
             .padding(.vertical, 12)
-            .background(Capsule().fill(MuseTheme.ink))
+            .background(
+                Capsule().fill(
+                    LinearGradient(
+                        colors: [MuseTheme.ink, MuseTheme.ink.opacity(0.88)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+            )
+            .shadow(color: MuseTheme.ink.opacity(0.18), radius: 10, x: 0, y: 5)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableButtonStyle(scale: 0.94))
         .accessibilityLabel(title)
     }
 }
@@ -242,26 +251,31 @@ struct MusePrimaryButton: View {
 struct MuseSearchField: View {
     @Binding var text: String
     let placeholder: String
+    @FocusState private var focused: Bool
 
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundColor(MuseTheme.inkFaint)
+                .foregroundColor(focused ? MuseTheme.rust : MuseTheme.inkFaint)
+                .scaleEffect(focused ? 1.1 : 1)
             TextField(placeholder, text: $text)
                 .font(MuseFont.sans(14))
                 .foregroundColor(MuseTheme.ink)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled(true)
+                .focused($focused)
             if !text.isEmpty {
                 Button {
-                    text = ""
+                    withAnimation(MuseSpring.snappy) { text = "" }
+                    UISelectionFeedbackGenerator().selectionChanged()
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 13))
                         .foregroundColor(MuseTheme.inkFaint)
                 }
                 .buttonStyle(.plain)
+                .transition(.scale.combined(with: .opacity))
                 .accessibilityLabel("清除搜索")
             }
         }
@@ -273,8 +287,10 @@ struct MuseSearchField: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(MuseTheme.hairline, lineWidth: 1)
+                .strokeBorder(focused ? MuseTheme.rust.opacity(0.5) : MuseTheme.hairline, lineWidth: focused ? 1.5 : 1)
         )
+        .shadow(color: focused ? MuseTheme.rust.opacity(0.09) : .clear, radius: 12, x: 0, y: 4)
+        .animation(MuseSpring.snappy, value: focused)
     }
 }
 
@@ -285,11 +301,12 @@ struct MuseCopyButton: View {
     var body: some View {
         Button {
             UIPasteboard.general.string = text
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            withAnimation(MuseSpring.bouncy) {
                 copied = true
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                withAnimation(MuseSpring.snappy) {
                     copied = false
                 }
             }
@@ -297,9 +314,11 @@ struct MuseCopyButton: View {
             HStack(spacing: 6) {
                 Image(systemName: copied ? "checkmark" : "doc.on.doc")
                     .font(.system(size: 11, weight: .semibold))
+                    .scaleEffect(copied ? 1.2 : 1)
                 Text(copied ? "已复制" : "复制")
                     .font(MuseFont.mono(10, .semibold))
                     .tracking(1.2)
+                    .contentTransition(.numericText())
             }
             .foregroundColor(copied ? MuseTheme.paper : MuseTheme.inkSoft)
             .padding(.horizontal, 12)
@@ -312,8 +331,9 @@ struct MuseCopyButton: View {
                 Capsule()
                     .strokeBorder(copied ? Color.clear : MuseTheme.hairline, lineWidth: 1)
             )
+            .shadow(color: copied ? MuseTheme.olive.opacity(0.3) : .clear, radius: 8, x: 0, y: 3)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableButtonStyle(scale: 0.92))
         .accessibilityLabel(copied ? "已复制" : "复制到剪贴板")
     }
 }
@@ -343,6 +363,147 @@ enum MuseSpring {
     static let snappy = Animation.spring(response: 0.28, dampingFraction: 0.82)
     static let soft = Animation.spring(response: 0.42, dampingFraction: 0.82)
     static let bouncy = Animation.spring(response: 0.5, dampingFraction: 0.72)
+    static let hero = Animation.spring(response: 0.62, dampingFraction: 0.78)
+}
+
+private struct MuseTabActiveKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
+extension EnvironmentValues {
+    var museTabActive: Bool {
+        get { self[MuseTabActiveKey.self] }
+        set { self[MuseTabActiveKey.self] = newValue }
+    }
+}
+
+struct MuseAuroraBackground: View {
+    @State private var drift = false
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.museTabActive) private var active
+
+    var body: some View {
+        ZStack {
+            MuseTheme.paper
+            Circle()
+                .fill(MuseTheme.rust.opacity(scheme == .dark ? 0.13 : 0.09))
+                .frame(width: 340, height: 340)
+                .blur(radius: 70)
+                .offset(x: drift ? 120 : 60, y: drift ? -150 : -190)
+            Circle()
+                .fill(MuseTheme.olive.opacity(scheme == .dark ? 0.10 : 0.08))
+                .frame(width: 300, height: 300)
+                .blur(radius: 80)
+                .offset(x: drift ? -130 : -70, y: drift ? -40 : -110)
+            Circle()
+                .fill(MuseTheme.slate.opacity(scheme == .dark ? 0.09 : 0.06))
+                .frame(width: 280, height: 280)
+                .blur(radius: 90)
+                .offset(x: drift ? 60 : -20, y: 320)
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .onAppear {
+            if active { startDrift() }
+        }
+        .onChange(of: active) { value in
+            if value {
+                startDrift()
+            } else {
+                drift = false
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func startDrift() {
+        drift = false
+        withAnimation(.easeInOut(duration: 14).repeatForever(autoreverses: true)) {
+            drift = true
+        }
+    }
+}
+
+struct MuseRevealModifier: ViewModifier {
+    let index: Int
+    let appeared: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(appeared ? 1 : 0)
+            .offset(y: appeared ? 0 : 18)
+            .blur(radius: appeared ? 0 : 5)
+            .scaleEffect(appeared ? 1 : 0.975, anchor: .top)
+            .animation(
+                MuseSpring.hero.delay(Double(index) * 0.055),
+                value: appeared
+            )
+    }
+}
+
+extension View {
+    func museReveal(index: Int, appeared: Bool) -> some View {
+        modifier(MuseRevealModifier(index: index, appeared: appeared))
+    }
+}
+
+struct MuseAnimatedNumber: View {
+    let value: Int
+    @State private var display: Double = 0
+
+    var body: some View {
+        Text("\(Int(display.rounded()))")
+            .contentTransition(.numericText())
+            .onAppear {
+                animate(to: value)
+            }
+            .onChange(of: value) { newValue in
+                animate(to: newValue)
+            }
+    }
+
+    private func animate(to target: Int) {
+        withAnimation(.spring(response: 0.55, dampingFraction: 0.8)) {
+            display = Double(target)
+        }
+    }
+}
+
+struct MuseShimmerModifier: ViewModifier {
+    let active: Bool
+    @State private var phase: CGFloat = -1
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                if active {
+                    GeometryReader { proxy in
+                        LinearGradient(
+                            colors: [.clear, Color.white.opacity(0.35), .clear],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                        .frame(width: proxy.size.width * 0.7)
+                        .rotationEffect(.degrees(18))
+                        .offset(x: phase * proxy.size.width * 1.8)
+                    }
+                    .allowsHitTesting(false)
+                    .mask(content)
+                }
+            }
+            .onAppear {
+                guard active else { return }
+                withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: false)) {
+                    phase = 1.4
+                }
+            }
+    }
+}
+
+extension View {
+    func museShimmer(active: Bool) -> some View {
+        modifier(MuseShimmerModifier(active: active))
+    }
 }
 
 struct PressableButtonStyle: ButtonStyle {

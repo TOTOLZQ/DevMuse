@@ -6,14 +6,16 @@ struct AgentView: View {
     @State private var input = ""
     @State private var isThinking = false
     @State private var task: Task<Void, Never>?
+    @State private var appeared = false
+    @State private var pulse = false
     @FocusState private var focused: Bool
 
-    private let quickPrompts = [
-        "帮我审查这段代码",
-        "重构这段代码",
-        "规划测试用例",
-        "写一条提交信息",
-        "列出发版检查清单"
+    private let quickPrompts: [(String, String)] = [
+        ("帮我审查这段代码", "chevron.left.forwardslash.chevron.right"),
+        ("重构这段代码", "wand.and.stars"),
+        ("规划测试用例", "checklist"),
+        ("写一条提交信息", "arrow.up.doc"),
+        ("列出发版检查清单", "shippingbox")
     ]
 
     var body: some View {
@@ -28,9 +30,10 @@ struct AgentView: View {
                                 .id(message.id)
                                 .transition(
                                     .asymmetric(
-                                        insertion: .move(edge: message.role == .user ? .trailing : .leading)
+                                        insertion: .scale(scale: 0.94, anchor: message.role == .user ? .trailing : .leading)
+                                            .combined(with: .move(edge: message.role == .user ? .trailing : .leading))
                                             .combined(with: .opacity),
-                                        removal: .opacity
+                                        removal: .scale(scale: 0.9).combined(with: .opacity)
                                     )
                                 )
                         }
@@ -51,16 +54,24 @@ struct AgentView: View {
                 }
                 .onChange(of: store.messages.count) { _ in scrollToBottom(proxy) }
                 .onChange(of: isThinking) { _ in scrollToBottom(proxy) }
+                .scrollDismissesKeyboard(.interactively)
             }
 
             if store.messages.count <= 1 {
                 quickRow
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
             }
 
             inputBar
         }
-        .background(MuseTheme.paper.ignoresSafeArea())
+        .background(MuseAuroraBackground())
         .toolbar(.hidden, for: .navigationBar)
+        .onAppear {
+            withAnimation(MuseSpring.hero) { appeared = true }
+            withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true)) {
+                pulse = true
+            }
+        }
         .onDisappear { task?.cancel() }
     }
 
@@ -71,10 +82,21 @@ struct AgentView: View {
                     .font(MuseFont.mono(10, .semibold))
                     .tracking(2.4)
                     .foregroundColor(MuseTheme.inkFaint)
+                HStack(spacing: 4) {
+                    Circle()
+                        .fill(MuseTheme.olive)
+                        .frame(width: 5, height: 5)
+                        .scaleEffect(pulse ? 1.25 : 0.85)
+                        .opacity(pulse ? 1 : 0.55)
+                    Text("本地在线")
+                        .font(MuseFont.mono(8.5, .medium))
+                        .tracking(0.8)
+                        .foregroundColor(MuseTheme.olive)
+                }
                 Spacer()
                 Button {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    withAnimation(MuseSpring.snappy) {
+                    withAnimation(MuseSpring.bouncy) {
                         store.clearConversation()
                     }
                 } label: {
@@ -85,16 +107,24 @@ struct AgentView: View {
                 .pressable()
                 .accessibilityLabel("清空对话")
             }
-            Text("开发助手")
-                .font(MuseFont.serif(27, .semibold))
-                .foregroundColor(MuseTheme.ink)
+            HStack(alignment: .firstTextBaseline) {
+                Text("开发助手")
+                    .font(MuseFont.serif(27, .semibold))
+                    .foregroundColor(MuseTheme.ink)
+                Spacer()
+                Text("MUSE / 01")
+                    .font(MuseFont.mono(8.5, .semibold))
+                    .tracking(1.6)
+                    .foregroundColor(MuseTheme.inkFaint)
+            }
             MuseHairline()
         }
         .padding(.horizontal, 20)
         .padding(.top, 10)
         .padding(.bottom, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(MuseTheme.paper)
+        .opacity(appeared ? 1 : 0)
+        .offset(y: appeared ? 0 : -10)
     }
 
     private var thinkingBubble: some View {
@@ -124,25 +154,34 @@ struct AgentView: View {
     private var quickRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(quickPrompts, id: \.self) { prompt in
+                ForEach(quickPrompts.indices, id: \.self) { index in
+                    let prompt = quickPrompts[index]
                     Button {
-                        send(prompt)
+                        send(prompt.0)
                     } label: {
-                        Text(prompt)
-                            .font(MuseFont.sans(13, .medium))
-                            .foregroundColor(MuseTheme.inkSoft)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 9)
-                            .background(
-                                Capsule()
-                                    .fill(MuseTheme.surface)
-                            )
-                            .overlay(
-                                Capsule()
-                                    .strokeBorder(MuseTheme.hairline, lineWidth: 1)
-                            )
+                        HStack(spacing: 6) {
+                            Image(systemName: prompt.1)
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundColor(MuseTheme.rust)
+                            Text(prompt.0)
+                                .font(MuseFont.sans(13, .medium))
+                                .foregroundColor(MuseTheme.inkSoft)
+                        }
+                        .padding(.horizontal, 13)
+                        .padding(.vertical, 9)
+                        .background(
+                            Capsule()
+                                .fill(MuseTheme.surface)
+                        )
+                        .overlay(
+                            Capsule()
+                                .strokeBorder(MuseTheme.hairline, lineWidth: 1)
+                        )
                     }
                     .pressable()
+                    .opacity(appeared ? 1 : 0)
+                    .offset(y: appeared ? 0 : 12)
+                    .animation(MuseSpring.hero.delay(0.12 + Double(index) * 0.06), value: appeared)
                 }
             }
             .padding(.horizontal, 16)
@@ -152,6 +191,12 @@ struct AgentView: View {
 
     private var inputBar: some View {
         HStack(spacing: 10) {
+            Image(systemName: "chevron.right")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundColor(focused ? MuseTheme.rust : MuseTheme.inkFaint)
+                .scaleEffect(focused ? 1.15 : 1)
+                .animation(MuseSpring.snappy, value: focused)
+
             TextField("问问你的代码", text: $input)
                 .font(MuseFont.sans(15))
                 .foregroundColor(MuseTheme.ink)
@@ -160,6 +205,20 @@ struct AgentView: View {
                 .submitLabel(.send)
                 .onSubmit { send(input) }
 
+            if !input.isEmpty {
+                Button {
+                    input = ""
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 14))
+                        .foregroundColor(MuseTheme.inkFaint)
+                }
+                .buttonStyle(.plain)
+                .transition(.scale.combined(with: .opacity))
+                .accessibilityLabel("清空输入")
+            }
+
             Button {
                 send(input)
             } label: {
@@ -167,16 +226,29 @@ struct AgentView: View {
                     Circle()
                         .fill(input.trimmingCharacters(in: .whitespaces).isEmpty
                               ? MuseTheme.hairline
-                              : MuseTheme.ink)
+                              : MuseTheme.rust)
                         .frame(width: 36, height: 36)
-                    Image(systemName: "arrow.up")
+                        .shadow(
+                            color: input.trimmingCharacters(in: .whitespaces).isEmpty
+                                ? .clear
+                                : MuseTheme.rust.opacity(0.35),
+                            radius: 8, x: 0, y: 4
+                        )
+                    Image(systemName: isThinking ? "ellipsis" : "arrow.up")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundColor(input.trimmingCharacters(in: .whitespaces).isEmpty
                             ? MuseTheme.inkFaint
                             : MuseTheme.paper)
+                        .scaleEffect(isThinking ? 1.15 : 1)
+                        .animation(
+                            .easeInOut(duration: 0.55).repeatForever(autoreverses: true),
+                            value: isThinking
+                        )
                 }
+                .scaleEffect(focused && !input.isEmpty ? 1.04 : 1)
+                .animation(MuseSpring.bouncy, value: input.isEmpty)
             }
-            .pressable(scale: 0.9)
+            .pressable(scale: 0.88)
             .disabled(input.trimmingCharacters(in: .whitespaces).isEmpty || isThinking)
             .accessibilityLabel("发送")
         }
@@ -188,21 +260,33 @@ struct AgentView: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(MuseTheme.hairline, lineWidth: 1)
+                .strokeBorder(focused ? MuseTheme.rust.opacity(0.55) : MuseTheme.hairline, lineWidth: focused ? 1.5 : 1)
         )
+        .shadow(color: focused ? MuseTheme.rust.opacity(0.10) : .clear, radius: 14, x: 0, y: 4)
+        .animation(MuseSpring.snappy, value: focused)
         .padding(.horizontal, 16)
         .padding(.top, 6)
-        .padding(.bottom, 14)
+        .padding(.bottom, 10)
     }
 
     private var assistantAvatar: some View {
         ZStack {
             Circle()
-                .fill(MuseTheme.rust.opacity(0.12))
-                .frame(width: 26, height: 26)
+                .fill(
+                    LinearGradient(
+                        colors: [MuseTheme.rust.opacity(0.20), MuseTheme.gold.opacity(0.14)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .frame(width: 28, height: 28)
+                .overlay(
+                    Circle().strokeBorder(MuseTheme.rust.opacity(0.22), lineWidth: 1)
+                )
             Image(systemName: "sparkles")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundColor(MuseTheme.rust)
+                .scaleEffect(pulse ? 1.14 : 0.94)
         }
     }
 
@@ -222,6 +306,7 @@ struct AgentView: View {
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .strokeBorder(MuseTheme.hairline, lineWidth: 1)
                 )
+                .shadow(color: MuseTheme.shadow, radius: 8, x: 0, y: 3)
                 .contextMenu {
                     Button {
                         UIPasteboard.general.string = message.content
@@ -238,8 +323,15 @@ struct AgentView: View {
                     .padding(14)
                     .background(
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .fill(MuseTheme.rust)
+                            .fill(
+                                LinearGradient(
+                                    colors: [MuseTheme.rust, MuseTheme.rust.opacity(0.86)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
                     )
+                    .shadow(color: MuseTheme.rust.opacity(0.22), radius: 8, x: 0, y: 4)
                     .contextMenu {
                         Button {
                             UIPasteboard.general.string = message.content

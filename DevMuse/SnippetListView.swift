@@ -12,6 +12,7 @@ struct SnippetListView: View {
     @State private var query = ""
     @State private var activeLanguage: String?
     @State private var editorRoute: SnippetEditorRoute?
+    @State private var appeared = false
 
     private var languages: [String] {
         Array(Set(store.snippets.map { $0.language })).sorted()
@@ -38,34 +39,40 @@ struct SnippetListView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         Button {
-                            activeLanguage = nil
+                            UISelectionFeedbackGenerator().selectionChanged()
+                            withAnimation(MuseSpring.snappy) { activeLanguage = nil }
                         } label: {
                             MuseChip(text: "全部", selected: activeLanguage == nil)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressableButtonStyle())
 
                         ForEach(languages, id: \.self) { language in
                             Button {
-                                activeLanguage = language
+                                UISelectionFeedbackGenerator().selectionChanged()
+                                withAnimation(MuseSpring.snappy) { activeLanguage = language }
                             } label: {
                                 MuseChip(text: language, selected: activeLanguage == language)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(PressableButtonStyle())
                         }
                     }
                     .padding(.vertical, 2)
                 }
+                .museReveal(index: 1, appeared: appeared)
 
                 if filtered.isEmpty {
                     emptyState
+                        .museReveal(index: 2, appeared: appeared)
                 } else {
                     ForEach(filtered) { snippet in
+                        let index = filtered.firstIndex(where: { $0.id == snippet.id }) ?? 0
                         NavigationLink {
                             SnippetDetailView(snippetID: snippet.id)
                         } label: {
                             SnippetRow(snippet: snippet)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressableButtonStyle(scale: 0.975))
+                        .museReveal(index: index + 1, appeared: appeared)
                         .contextMenu {
                             Button {
                                 editorRoute = SnippetEditorRoute(snippet: snippet, isNew: false)
@@ -90,8 +97,12 @@ struct SnippetListView: View {
             .padding(.top, 12)
             .padding(.bottom, 24)
         }
-        .background(MuseTheme.paper.ignoresSafeArea())
+        .background(MuseAuroraBackground())
+        .scrollDismissesKeyboard(.interactively)
         .toolbar(.hidden, for: .navigationBar)
+        .onAppear {
+            withAnimation(MuseSpring.hero) { appeared = true }
+        }
         .sheet(item: $editorRoute) { route in
             SnippetEditorSheet(
                 snippet: route.snippet,
@@ -148,6 +159,7 @@ struct SnippetListView: View {
                 .padding(.top, 2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .museReveal(index: 0, appeared: appeared)
     }
 
     private var emptyState: some View {
@@ -167,6 +179,15 @@ struct SnippetListView: View {
 struct SnippetRow: View {
     let snippet: Snippet
 
+    private var languageColor: Color {
+        switch snippet.language.lowercased() {
+        case "swift": return MuseTheme.rust
+        case "shell", "bash", "sh": return MuseTheme.olive
+        case "json": return MuseTheme.gold
+        default: return MuseTheme.slate
+        }
+    }
+
     private var preview: String {
         snippet.code
             .split(separator: "\n", omittingEmptySubsequences: false)
@@ -177,17 +198,22 @@ struct SnippetRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Text(snippet.language.uppercased())
-                    .font(MuseFont.mono(9, .semibold))
-                    .tracking(1.2)
-                    .foregroundColor(MuseTheme.slate)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(
-                        Capsule().fill(MuseTheme.slate.opacity(0.12))
-                    )
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(languageColor)
+                        .frame(width: 5, height: 5)
+                    Text(snippet.language.uppercased())
+                        .font(MuseFont.mono(9, .semibold))
+                        .tracking(1.2)
+                }
+                .foregroundColor(languageColor)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(
+                    Capsule().fill(languageColor.opacity(0.12))
+                )
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
+                Image(systemName: "arrow.up.right")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundColor(MuseTheme.inkFaint)
             }
@@ -204,6 +230,12 @@ struct SnippetRow: View {
                     .foregroundColor(MuseTheme.inkSoft)
                     .multilineTextAlignment(.leading)
                     .lineLimit(3)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(MuseTheme.paperDeep.opacity(0.55))
+                    )
             }
 
             if !snippet.tags.isEmpty {
@@ -218,8 +250,15 @@ struct SnippetRow: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .museCard(padding: 16)
+        .overlay(alignment: .leading) {
+            RoundedRectangle(cornerRadius: 2)
+                .fill(languageColor)
+                .frame(width: 3)
+                .padding(.vertical, 18)
+                .opacity(0.75)
+        }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(snippet.title), \(snippet.language) snippet")
+        .accessibilityLabel("\(snippet.title)，\(snippet.language) 片段")
     }
 }

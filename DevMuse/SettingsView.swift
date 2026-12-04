@@ -1,25 +1,36 @@
 import SwiftUI
+import UIKit
 
 struct SettingsView: View {
     @EnvironmentObject private var store: MuseStore
     @State private var confirmingReset = false
+    @State private var appeared = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 header
+                    .museReveal(index: 0, appeared: appeared)
                 appearanceSection
+                    .museReveal(index: 1, appeared: appeared)
                 librarySection
+                    .museReveal(index: 2, appeared: appeared)
                 pipelineSection
+                    .museReveal(index: 3, appeared: appeared)
                 resetSection
+                    .museReveal(index: 4, appeared: appeared)
                 footer
+                    .museReveal(index: 5, appeared: appeared)
             }
             .padding(.horizontal, 20)
             .padding(.top, 12)
             .padding(.bottom, 28)
         }
-        .background(MuseTheme.paper.ignoresSafeArea())
+        .background(MuseAuroraBackground())
         .toolbar(.hidden, for: .navigationBar)
+        .onAppear {
+            withAnimation(MuseSpring.hero) { appeared = true }
+        }
         .alert("重置全部数据？", isPresented: $confirmingReset) {
             Button("重置", role: .destructive) {
                 store.resetAll()
@@ -32,10 +43,34 @@ struct SettingsView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("设置")
-                .font(MuseFont.mono(10, .semibold))
-                .tracking(2.4)
-                .foregroundColor(MuseTheme.inkFaint)
+            HStack {
+                Text("设置")
+                    .font(MuseFont.mono(10, .semibold))
+                    .tracking(2.4)
+                    .foregroundColor(MuseTheme.inkFaint)
+                Spacer()
+                ZStack {
+                    Circle()
+                        .fill(
+                            AngularGradient(
+                                colors: [MuseTheme.rust, MuseTheme.gold, MuseTheme.olive, MuseTheme.slate, MuseTheme.rust],
+                                center: .center
+                            )
+                        )
+                        .frame(width: 34, height: 34)
+                        .blur(radius: 6)
+                        .opacity(0.45)
+                    Circle()
+                        .fill(MuseTheme.surface)
+                        .frame(width: 38, height: 38)
+                        .overlay(
+                            Circle().strokeBorder(MuseTheme.hairline, lineWidth: 1)
+                        )
+                    Image(systemName: "terminal.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(MuseTheme.ink)
+                }
+            }
 
             Text("设置")
                 .font(MuseFont.serif(30, .semibold))
@@ -58,31 +93,34 @@ struct SettingsView: View {
             VStack(spacing: 0) {
                 ForEach(AppAppearance.allCases) { value in
                     Button {
-                        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                        UISelectionFeedbackGenerator().selectionChanged()
+                        withAnimation(MuseSpring.bouncy) {
                             store.setAppearance(value)
                         }
                     } label: {
                         HStack(spacing: 10) {
                             Circle()
                                 .fill(swatch(for: value))
-                                .frame(width: 16, height: 16)
+                                .frame(width: 18, height: 18)
                                 .overlay(
                                     Circle().strokeBorder(MuseTheme.hairline, lineWidth: 1)
                                 )
+                                .scaleEffect(store.appearance == value ? 1.12 : 1)
                             Text(value.title)
-                                .font(MuseFont.sans(14, .medium))
+                                .font(MuseFont.sans(14, store.appearance == value ? .semibold : .medium))
                                 .foregroundColor(MuseTheme.ink)
                             Spacer()
                             if store.appearance == value {
-                                Image(systemName: "checkmark")
-                                    .font(.system(size: 12, weight: .bold))
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.system(size: 15, weight: .semibold))
                                     .foregroundColor(MuseTheme.rust)
+                                    .transition(.scale.combined(with: .opacity))
                             }
                         }
                         .padding(.vertical, 12)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressableButtonStyle(scale: 0.985))
 
                     if value != .system {
                         Rectangle()
@@ -125,7 +163,7 @@ struct SettingsView: View {
 
     private func statBlock(value: Int, title: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("\(value)")
+            MuseAnimatedNumber(value: value)
                 .font(MuseFont.serif(26, .semibold))
                 .foregroundColor(MuseTheme.ink)
             Text(title.uppercased())
@@ -203,7 +241,7 @@ struct SettingsView: View {
                         .strokeBorder(MuseTheme.hairline, lineWidth: 1)
                 )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressableButtonStyle(scale: 0.98))
         }
     }
 
